@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>KostAI — AI Financial Planner for Students</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{
+      --bg: #FFF7FB;
+      --card: #FFFAFF;
+      --accent: #EFD7FF;
+      --accent-2: #FFEFD8;
+      --muted: #7f7a80;
+      --glass: rgba(255,255,255,0.6);
+      --shadow: 0 8px 22px rgba(139,126,134,0.08);
+      font-family: 'Poppins', sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,#FFFBFF 0%,#F3FFF9 100%);
+      color:#3F3A44;
+      min-height:100vh;
+      display:flex;
+    }
+
+    /* SIDEBAR - LEFT */
+    .sidebar{
+      width:240px;
+      background:linear-gradient(180deg,var(--accent),var(--accent-2));
+      padding:20px;
+      box-shadow:var(--shadow);
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .logo{
+      height:72px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(135deg,#FFF1FF,#FFF7E8); color:#38263A; font-weight:700; font-size:18px;
+    }
+    .profile{
+      text-align:center; color:#38263A; font-weight:600;
+      padding:10px 6px; border-radius:10px; background:rgba(255,255,255,0.6);
+    }
+    .profile .avatar{font-size:28px; display:block; margin-bottom:6px}
+    .menu button{
+      width:100%; padding:10px; border-radius:10px; border:0; cursor:pointer;
+      background:rgba(255,255,255,0.7); font-weight:600;
+    }
+    .menu button.active{ background:white; box-shadow:0 6px 12px rgba(0,0,0,0.06); }
+
+    /* MAIN CONTENT */
+    .main{
+      flex:1;
+      padding:28px;
+      display:grid;
+      grid-template-columns: 1fr 380px;
+      gap:22px;
+      align-items:start;
+    }
+
+    .card{
+      background:var(--card); border-radius:14px; padding:18px; box-shadow:var(--shadow);
+    }
+
+    header h1{ margin:0; font-size:18px }
+    .lead{ color:var(--muted); margin-top:6px; font-size:13px }
+
+    input, select, button, textarea{
+      font-family: inherit;
+    }
+
+    /* form */
+    .row{ display:flex; gap:10px; margin-top:10px; }
+    input[type=text], input[type=number], select{
+      flex:1; padding:10px 12px; border-radius:10px; border:1px solid #efe6f1; background:var(--glass);
+      outline:none;
+    }
+    .btn{ padding:10px 12px; border-radius:10px; border:0; cursor:pointer; font-weight:600;
+      background:linear-gradient(90deg,#F7E7FF,#FFF1E6); box-shadow:0 6px 12px rgba(233,198,255,0.18);
+    }
+
+    /* transactions list */
+    .transactions{ max-height:300px; overflow:auto; margin-top:12px; }
+    .tx{ display:flex; justify-content:space-between; padding:10px; border-radius:10px;
+      background:linear-gradient(180deg,#FFFFFF,#FFFBFF); border:1px dashed rgba(0,0,0,0.03); margin-bottom:8px;
+    }
+    .tx .left{ max-width:72%; }
+    .tx .meta{ color:var(--muted); font-size:13px; margin-top:6px; }
+    .amount{ font-weight:700; font-size:14px; }
+
+    /* right column */
+    .right-col{ display:flex; flex-direction:column; gap:12px; }
+    .small{ font-size:13px; color:var(--muted); }
+
+    /* journal table */
+    table{ width:100%; border-collapse:collapse; }
+    th, td{ padding:8px; text-align:left; border-bottom:1px solid #f3eef6; font-size:13px; }
+
+    /* footer */
+    footer{ grid-column:1 / -1; text-align:center; color:var(--muted); margin-top:6px; }
+
+    /* login/register */
+    .auth-overlay{ width:100%; display:flex; align-items:center; justify-content:center; padding:40px; }
+    .auth-card{ width:420px; max-width:92%; }
+
+    /* responsive */
+    @media (max-width:1100px){
+      .main{ grid-template-columns: 1fr; }
+      .sidebar{ display:none; } /* small screens: hide sidebar for simplicity */
+    }
+  </style>
+</head>
+<body>
+  <!-- SIDEBAR kiri -->
+  <div class="sidebar" id="sidebar" style="display:none;">
+    <div class="logo">Kost<span style="font-size:12px">AI</span></div>
+    <div id="profileBox" class="profile">
+      <span class="avatar">🐰</span>
+      <div id="profileName">Guest</div>
+    </div>
+    <div class="menu">
+      <button class="active" onclick="navigate('home', this)">🏠 Beranda</button>
+      <button onclick="navigate('income', this)">💰 Data Pemasukan</button>
+      <button onclick="navigate('expense', this)">💸 Data Pengeluaran</button>
+      <button onclick="navigate('journal', this)">📓 Jurnal Keuangan</button>
+      <button onclick="navigate('profile', this)">👤 Profil</button>
+      <button onclick="logout()">🚪 Logout</button>
+    </div>
+  </div>
+
+  <!-- MAIN AREA -->
+  <div class="main" id="mainArea" style="display:none;">
+    <!-- kiri (utama) -->
+    <div>
+      <div class="card" id="home" data-page>
+        <header>
+          <h1>AI Financial Planner for Students</h1>
+          <div class="lead">Prediksi & Analisis Pengeluaran Anak Kost — lucu & pastel ✨</div>
+        </header>
+
+        <div style="margin-top:12px; display:flex; gap:12px; align-items:center;">
+          <div style="flex:1;">
+            <h4 style="margin:0">Ringkasan Bulan Ini</h4>
+            <p class="small" id="summarySmall">Belum ada data — mulai catat transaksi!</p>
+          </div>
+          <div style="width:140px; text-align:right;">
+            <button class="btn" onclick="navigate('addQuick',null)">+ Tambah Cepat</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-top:14px;">
+          <div style="flex:1;" class="card">
+            <strong>Persentase Penggunaan dari Pemasukan</strong>
+            <p id="percentUsed" class="small">-</p>
+            <div id="aiAnalysis" style="margin-top:8px; font-weight:600; color:#5b4760"></div>
+          </div>
+          <div style="width:260px;" class="card">
+            <strong>Distribusi Pengeluaran</strong>
+            <canvas id="categoryChart" height="180"></canvas>
+            <div id="catList" class="small" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <h4>Riwayat Transaksi Terakhir</h4>
+          <div class="transactions" id="recentTx"></div>
+        </div>
+      </div>
+
+      <!-- PAGE: addQuick -->
+      <div class="card" id="addQuick" data-page style="display:none;">
+        <h3>Tambah Transaksi Cepat</h3>
+        <div class="row">
+          <select id="quickType">
+            <option value="pemasukan">Pemasukan</option>
+            <option value="pengeluaran">Pengeluaran</option>
+          </select>
+          <input id="quickDesc" type="text" placeholder="Deskripsi (mis. Uang saku)">
+          <input id="quickAmount" type="number" placeholder="Jumlah (Rp)">
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <select id="quickCategory">
+            <option value="Makan & Minum">Makan & Minum</option>
+            <option value="Transportasi">Transportasi</option>
+            <option value="Hiburan">Hiburan</option>
+            <option value="Tagihan / Internet">Tagihan / Internet</option>
+            <option value="Uang Saku">Uang Saku</option>
+            <option value="Kerja Paruh Waktu">Kerja Paruh Waktu</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+          <input id="quickDate" type="date">
+        </div>
+        <div style="margin-top:12px;">
+          <button class="btn" onclick="addQuickTx()">Simpan</button>
+          <button class="btn" style="background:transparent;border:1px solid #efe6f1;margin-left:8px" onclick="navigate('home',null)">Batal</button>
+        </div>
+      </div>
+
+      <!-- income page -->
+      <div class="card" id="income" data-page style="display:none;">
+        <h3>Tambah Pemasukan</h3>
+        <div class="row">
+          <input id="inDesc" type="text" placeholder="Deskripsi (mis. Uang saku)">
+          <input id="inAmount" type="number" placeholder="Jumlah (Rp)">
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <select id="inCategory">
+            <option>Uang Saku</option>
+            <option>Kerja Paruh Waktu</option>
+            <option>Lainnya</option>
+          </select>
+          <input id="inDate" type="date">
+          <button class="btn" onclick="addTransaction('pemasukan')">Tambah</button>
+        </div>
+
+        <div style="margin-top:14px;">
+          <h4>Data Pemasukan</h4>
+          <div id="incomeList" class="transactions"></div>
+        </div>
+      </div>
+
+      <!-- expense page -->
+      <div class="card" id="expense" data-page style="display:none;">
+        <h3>Tambah Pengeluaran</h3>
+        <div class="row">
+          <input id="outDesc" type="text" placeholder="Deskripsi (mis. Makan siang)">
+          <input id="outAmount" type="number" placeholder="Jumlah (Rp)">
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <select id="outCategory">
+            <option>Makan & Minum</option>
+            <option>Transportasi</option>
+            <option>Hiburan</option>
+            <option>Tagihan / Internet</option>
+            <option>Lainnya</option>
+          </select>
+          <input id="outDate" type="date">
+          <button class="btn" onclick="addTransaction('pengeluaran')">Tambah</button>
+        </div>
+
+        <div style="margin-top:14px;">
+          <h4>Data Pengeluaran</h4>
+          <div id="expenseList" class="transactions"></div>
+        </div>
+      </div>
+
+      <!-- journal page -->
+      <div class="card" id="journal" data-page style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>Jurnal Keuangan</h3>
+          <div>
+            <button class="btn" onclick="downloadExcel()">⬇️ Unduh Excel</button>
+            <button class="btn" style="background:transparent;border:1px solid #efe6f1;margin-left:8px" onclick="clearAll()">Kosongkan Semua</button>
+          </div>
+        </div>
+        <table style="margin-top:12px;">
+          <thead>
+            <tr style="background:#FFF6FB;"><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Debit</th><th>Kredit</th><th>Aksi</th></tr>
+          </thead>
+          <tbody id="journalBody"></tbody>
+        </table>
+      </div>
+
+      <!-- profil page -->
+      <div class="card" id="profile" data-page style="display:none;">
+        <h3>Profil Pengguna</h3>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <div style="font-size:40px;" id="profileAvatarPreview">🐰</div>
+          <div style="flex:1;">
+            <input id="displayName" type="text" placeholder="Nama tampilan">
+            <div style="margin-top:8px;">
+              <label class="small">Pilih avatar lucu:</label>
+              <div style="display:flex; gap:8px; margin-top:6px;">
+                <button class="btn" onclick="setAvatar('🐰')">🐰</button>
+                <button class="btn" onclick="setAvatar('🐱')">🐱</button>
+                <button class="btn" onclick="setAvatar('🐸')">🐸</button>
+                <button class="btn" onclick="setAvatar('🐻')">🐻</button>
+                <button class="btn" onclick="setAvatar('🐼')">🐼</button>
+                <button class="btn" onclick="setAvatar('🦊')">🦊</button>
+                <button class="btn" onclick="setAvatar('🐥')">🐥</button>
+              </div>
+            </div>
+            <div style="margin-top:10px;">
+              <button class="btn" onclick="saveProfile()">Simpan Profil</button>
+              <button class="btn" style="background:transparent;border:1px solid #efe6f1;margin-left:8px" onclick="navigate('home',null)">Kembali</button>
+            </div>
+          </div>
+        </div>
+        <p class="small" style="margin-top:10px" id="profileDetails"></p>
+      </div>
+
+      <footer style="margin-top:18px;">Kelompok 6 AKT-3D</footer>
+    </div>
+
+    <!-- kanan (side) -->
+    <div class="right-col">
+      <div class="card">
+        <strong>Ringkasan Singkat</strong>
+        <p class="small" id="miniSummary">Total pemasukan: - <br> Total pengeluaran: -</p>
+      </div>
+
+      <div class="card">
+        <strong>Analisis Kategori</strong>
+        <div id="categoryPercent" class="small" style="margin-top:8px">-</div>
+      </div>
+
+      <div class="card">
+        <strong>Tips Hemat AI</strong>
+        <div id="tips" class="small" style="margin-top:8px">Tekan analisis di Beranda untuk saran.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- AUTH AREA (login/register) -->
+  <div id="authArea" class="auth-overlay">
+    <div id="loginCard" class="card auth-card">
+      <h3 style="margin-top:0">Login KostAI</h3>
+      <input id="username" type="text" placeholder="Username" style="margin-top:8px; width:100%; padding:10px; border-radius:8px; border:1px solid #efe6f1;">
+      <input id="password" type="password" placeholder="Password" style="margin-top:8px; width:100%; padding:10px; border-radius:8px; border:1px solid #efe6f1;">
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="btn" onclick="login()">Login</button>
+        <button class="btn" style="background:transparent;border:1px solid #efe6f1;" onclick="showRegister()">Daftar</button>
+      </div>
+      <p class="small" style="margin-top:10px; color:var(--muted)">Belum punya akun? Klik Daftar</p>
+    </div>
+
+    <div id="registerCard" class="card auth-card" style="display:none;">
+      <h3 style="margin-top:0">Daftar KostAI</h3>
+      <input id="regUsername" type="text" placeholder="Buat Username" style="margin-top:8px; width:100%; padding:10px; border-radius:8px; border:1px solid #efe6f1;">
+      <input id="regPassword" type="password" placeholder="Buat Password" style="margin-top:8px; width:100%; padding:10px; border-radius:8px; border:1px solid #efe6f1;">
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="btn" onclick="register()">Daftar</button>
+        <button class="btn" style="background:transparent;border:1px solid #efe6f1;" onclick="showLogin()">Batal</button>
+      </div>
+      <p class="small" style="margin-top:10px; color:var(--muted)">Sudah punya akun? Klik Login</p>
+    </div>
+  </div>
+
+<script>
+/*
+  KostAI v2: includes profile avatars + fixed quick add
+  users stored as:
+  { username: { password: '...', profile: {name, avatar}, transactions: [ {type,desc,amount,category,date}, ... ] } }
+*/
+
+// helper
+const el = id => document.getElementById(id);
+function fmt(n){ return 'Rp ' + Number(n).toLocaleString('id-ID'); }
+
+// storage keys
+const USERS_KEY = 'kostai_users_v3';
+const CURR_KEY = 'kostai_current_user_v3';
+
+// load users
+let users = JSON.parse(localStorage.getItem(USERS_KEY) || '{}');
+let currentUser = localStorage.getItem(CURR_KEY) || null;
+let transactions = [];
+
+// --- AUTH (register/login) ---
+function showRegister(){
+  el('loginCard').style.display='none';
+  el('registerCard').style.display='block';
+}
+function showLogin(){
+  el('loginCard').style.display='block';
+  el('registerCard').style.display='none';
+}
+function register(){
+  const u = el('regUsername').value.trim();
+  const p = el('regPassword').value.trim();
+  if(!u || !p){ alert('Isi username & password!'); return; }
+  if(users[u]){ alert('Username sudah ada.'); return; }
+  users[u] = { password: p, profile: { name: u, avatar: '🐰' }, transactions: [] };
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  alert('Registrasi berhasil. Silakan login.');
+  showLogin();
+}
+function login(){
+  const u = el('username').value.trim();
+  const p = el('password').value.trim();
+  if(users[u] && users[u].password === p){
+    currentUser = u;
+    localStorage.setItem(CURR_KEY, currentUser);
+    startApp();
+  } else {
+    alert('Username atau password salah.');
+  }
+}
+
+// start app, show UI
+function startApp(){
+  // hide auth
+  el('authArea').style.display = 'none';
+  el('sidebar').style.display = 'flex';
+  el('mainArea').style.display = 'grid';
+  // load user data
+  transactions = users[currentUser]?.transactions || [];
+  // load profile to sidebar
+  const profile = users[currentUser].profile || { name: currentUser, avatar:'🐰' };
+  el('profileName').innerText = profile.name;
+  el('profileBox').querySelector('.avatar').innerText = profile.avatar;
+  // set profile inputs
+  el('displayName').value = profile.name;
+  el('profileAvatarPreview').innerText = profile.avatar;
+  // show home & update
+  navigate('home');
+  updateAll();
+}
+
+// logout
+function logout(){
+  if(confirm('Yakin mau logout?')){
+    localStorage.removeItem(CURR_KEY);
+    location.reload();
+  }
+}
+
+// NAVIGATION
+function navigate(page, btn){
+  // hide all pages
+  document.querySelectorAll('[data-page]').forEach(p => p.style.display = 'none');
+  // show target page
+  const target = el(page);
+  if(target) target.style.display = 'block';
+  // active button style
+  if(btn){
+    document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  } else {
+    // if called without btn, try to set active by matching page first word
+    document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
+    // fallback: set first button active
+    document.querySelector('.menu button')?.classList.add('active');
+  }
+}
+
+// --- Transactions CRUD ---
+// add transaction via income/expense pages
+function addTransaction(type){
+  let desc, amount, category, date;
+  if(type === 'pemasukan'){
+    desc = el('inDesc').value.trim() || 'Pemasukan';
+    amount = Number(el('inAmount').value) || 0;
+    category = el('inCategory').value || 'Uang Saku';
+    date = el('inDate').value || new Date().toISOString().slice(0,10);
+  } else {
+    desc = el('outDesc').value.trim() || 'Pengeluaran';
+    amount = Number(el('outAmount').value) || 0;
+    category = el('outCategory').value || 'Lainnya';
+    date = el('outDate').value || new Date().toISOString().slice(0,10);
+  }
+  if(amount <= 0){ alert('Jumlah harus lebih dari 0'); return; }
+  transactions.push({ type, desc, amount, category, date });
+  users[currentUser].transactions = transactions;
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  // clear inputs
+  if(type === 'pemasukan'){ el('inDesc').value=''; el('inAmount').value=''; el('inDate').value=''; }
+  else { el('outDesc').value=''; el('outAmount').value=''; el('outDate').value=''; }
+  updateAll();
+  navigate('home');
+}
+
+// fixed quick add
+function addQuickTx(){
+  const type = el('quickType').value;
+  const desc = el('quickDesc').value.trim() || (type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran');
+  const amount = Number(el('quickAmount').value) || 0;
+  const category = el('quickCategory').value || 'Lainnya';
+  const date = el('quickDate').value || new Date().toISOString().slice(0,10);
+  if(amount <= 0){ alert('Jumlah harus > 0'); return; }
+  // push into transactions, save
+  transactions.push({ type, desc, amount, category, date });
+  users[currentUser].transactions = transactions;
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  // clear quick inputs
+  el('quickDesc').value = ''; el('quickAmount').value = ''; el('quickDate').value = '';
+  updateAll();
+  navigate('home');
+}
+
+// delete tx generic
+function deleteTx(idx){
+  if(!confirm('Hapus transaksi ini?')) return;
+  transactions.splice(idx, 1);
+  users[currentUser].transactions = transactions;
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  updateAll();
+}
+// helper to delete by filtered index (used in expense list)
+function deleteTxByFilter(type, filterIdx){
+  const list = transactions.filter(t => t.type === type);
+  const tx = list[filterIdx];
+  if(!tx) return;
+  const idx = transactions.indexOf(tx);
+  if(idx >= 0) deleteTx(idx);
+}
+
+// clear all
+function clearAll(){
+  if(!confirm('Kosongkan semua transaksi?')) return;
+  transactions = [];
+  users[currentUser].transactions = transactions;
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  updateAll();
+}
+
+// --- Render lists / journal ---
+function renderLists(){
+  // recent transactions (desc)
+  const recent = transactions.slice().reverse().slice(0,8);
+  el('recentTx').innerHTML = recent.length ? recent.map((t, idx) => {
+    const color = t.type === 'pemasukan' ? 'green' : 'red';
+    const globalIdx = transactions.length - 1 - idx;
+    return `<div class="tx">
+      <div class="left">
+        <div><b>${t.type === 'pemasukan' ? '💰' : '💸'} ${t.desc}</b></div>
+        <div class="meta">${t.category} • ${t.date}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="amount" style="color:${color}">${fmt(t.amount)}</div>
+        <div style="margin-top:6px">
+          <button class="btn" style="background:transparent;border:0;color:#b15e9c;cursor:pointer" onclick="deleteTx(${globalIdx})">hapus</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('') : '<p style="color:var(--muted)">Belum ada transaksi.</p>';
+
+  // income list
+  const incList = transactions.filter(t => t.type === 'pemasukan');
+  el('incomeList').innerHTML = incList.length ? incList.map((t,i) => `<div class="tx"><div class="left"><div><b>${t.desc}</b></div><div class="meta">${t.category} • ${t.date}</div></div><div class="amount" style="color:green">${fmt(t.amount)}</div></div>`).join('') : '<p style="color:var(--muted)">Belum ada pemasukan.</p>';
+
+  // expense list
+  const expList = transactions.filter(t => t.type === 'pengeluaran');
+  el('expenseList').innerHTML = expList.length ? expList.map((t,i) => `<div class="tx"><div class="left"><div><b>${t.desc}</b></div><div class="meta">${t.category} • ${t.date}</div></div><div style="text-align:right"><div class="amount" style="color:red">${fmt(t.amount)}</div><div style="margin-top:6px"><button class="btn" style="background:transparent;border:0;color:#b15e9c;cursor:pointer" onclick="deleteTxByFilter('pengeluaran',${i})">hapus</button></div></div></div>`).join('') : '<p style="color:var(--muted)">Belum ada pengeluaran.</p>';
+}
+
+// render journal table
+function renderJournal(){
+  if(!transactions.length){
+    el('journalBody').innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Belum ada transaksi</td></tr>';
+    return;
+  }
+  el('journalBody').innerHTML = transactions.map((t, i) => {
+    const debit = t.type === 'pemasukan' ? fmt(t.amount) : '-';
+    const kredit = t.type === 'pengeluaran' ? fmt(t.amount) : '-';
+    return `<tr>
+      <td>${t.date}</td>
+      <td>${t.desc}</td>
+      <td>${t.category}</td>
+      <td>${debit}</td>
+      <td>${kredit}</td>
+      <td><button class="btn" style="background:transparent;border:0;color:#b15e9c;cursor:pointer" onclick="deleteTx(${i})">Hapus</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// --- charts & analysis ---
+let categoryChart = null;
+function updateChartsAndAnalysis(){
+  const incTotal = transactions.filter(t => t.type === 'pemasukan').reduce((s,t)=>s+t.amount,0);
+  const expTotal = transactions.filter(t => t.type === 'pengeluaran').reduce((s,t)=>s+t.amount,0);
+
+  // percent used of income
+  const percentUsed = incTotal ? ((expTotal / incTotal) * 100) : 0;
+  el('percentUsed').innerHTML = incTotal ? `${percentUsed.toFixed(1)}% dari pemasukan sudah dipakai<br>(Pengeluaran: ${fmt(expTotal)} / Pemasukan: ${fmt(incTotal)})` : `Belum ada pemasukan tercatat. Total pengeluaran: ${fmt(expTotal)}`;
+
+  // AI commentary based on ratio exp/inc and largest category
+  const ratio = incTotal ? (expTotal / incTotal) : 0;
+  let aiText = '';
+  if(!incTotal && !expTotal) aiText = 'Belum ada data. Mulai catat pemasukan & pengeluaranmu.';
+  else {
+    if (ratio > 0.9) aiText = 'AI: Waduh... kamu boros banget bulan ini 😅. Coba kurangi jajan dan kopi.';
+    else if (ratio > 0.7) aiText = 'AI: Hati-hati — pengeluaran mulai mendominasi. Pertimbangkan anggaran mingguan.';
+    else if (ratio > 0.5) aiText = 'AI: Lumayan seimbang, tapi perhatikan kategori terbesar.';
+    else aiText = 'AI: Mantap! Kamu hemat. Teruskan kebiasaan baikmu 🌱';
+  }
+
+  // largest expense category
+  const byCat = {};
+  transactions.filter(t => t.type === 'pengeluaran').forEach(t => byCat[t.category] = (byCat[t.category]||0) + t.amount);
+  const catEntries = Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const largestCat = catEntries.length ? `${catEntries[0][0]} (${fmt(catEntries[0][1])})` : '—';
+  aiText += catEntries.length ? ` | Pengeluaran terbanyak: ${largestCat}` : '';
+
+  el('aiAnalysis').innerText = aiText;
+
+  // category distribution chart (only expenses)
+  const labels = catEntries.map(c => c[0]);
+  const data = catEntries.map(c => c[1]);
+  const colors = ['#FFB5C2','#F7D4B6','#C7EBD9','#DCEBFF','#E9D7FF','#FFEED7'];
+  const ctx = el('categoryChart').getContext('2d');
+  if(!categoryChart){
+    categoryChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: { labels, datasets: [{ data, backgroundColor: colors }] },
+      options: { plugins: { legend: { position:'bottom' } } }
+    });
+  } else {
+    categoryChart.data.labels = labels;
+    categoryChart.data.datasets[0].data = data;
+    categoryChart.update();
+  }
+
+  // catList text
+  el('catList').innerHTML = labels.length ? labels.map((lab,i) => `<div>${lab}: ${(data[i]/(expTotal||1)*100).toFixed(1)}% (${fmt(data[i])})</div>`).join('') : '<div class="small">Belum ada pengeluaran.</div>';
+
+  // right side summary
+  el('miniSummary').innerHTML = `<b>Total Pemasukan:</b> ${fmt(incTotal)}<br><b>Total Pengeluaran:</b> ${fmt(expTotal)}`;
+
+  // category percent panel on right
+  el('categoryPercent').innerHTML = labels.length ? labels.map((lab,i) => `<div>${lab}: ${(data[i]/(expTotal||1)*100).toFixed(1)}%</div>`).join('') : '<div class="small">Tidak ada kategori pengeluaran.</div>';
+
+  // tips
+  el('tips').innerHTML = ratio > 0.8 ? 'Tips: Buat anggaran mingguan & kurangi jajan di luar.' : 'Tips: Bagus! Pertahankan pola hematmu.' ;
+}
+
+// --- profile: avatar & name ---
+function setAvatar(emoji){
+  el('profileAvatarPreview').innerText = emoji;
+}
+function saveProfile(){
+  const name = el('displayName').value.trim() || currentUser;
+  const avatar = el('profileAvatarPreview').innerText || '🐰';
+  users[currentUser].profile = { name, avatar };
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  // update sidebar UI
+  el('profileName').innerText = name;
+  el('profileBox').querySelector('.avatar').innerText = avatar;
+  alert('Profil tersimpan!');
+  updateAll();
+  navigate('home');
+}
+
+// --- download excel ---
+function downloadExcel(){
+  if(!transactions.length){ alert('Belum ada data untuk diunduh.'); return; }
+  const wsData = transactions.map(t => ({
+    Tanggal: t.date,
+    Keterangan: t.desc,
+    Kategori: t.category,
+    Tipe: t.type,
+    Jumlah: t.amount
+  }));
+  const ws = XLSX.utils.json_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Jurnal');
+  const filename = `KostAI_Jurnal_${currentUser || 'user'}.xlsx`;
+  XLSX.writeFile(wb, filename);
+}
+
+// --- updateAll (render everything) ---
+function updateAll(){
+  transactions = users[currentUser]?.transactions || [];
+  renderLists();
+  renderJournal();
+  updateChartsAndAnalysis();
+}
+
+// on load: if logged in, skip auth
+if(currentUser && users[currentUser]){
+  // hide authUI
+  el('authArea').style.display = 'none';
+  el('sidebar').style.display = 'flex';
+  el('mainArea').style.display = 'grid';
+  // set profile in sidebar
+  const profile = users[currentUser].profile || { name: currentUser, avatar: '🐰' };
+  el('profileName').innerText = profile.name;
+  el('profileBox').querySelector('.avatar').innerText = profile.avatar;
+  el('displayName').value = profile.name;
+  el('profileAvatarPreview').innerText = profile.avatar;
+  navigate('home');
+  updateAll();
+}
+</script>
+
+</body>
+</html>
